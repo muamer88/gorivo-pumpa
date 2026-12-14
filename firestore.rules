@@ -5,7 +5,7 @@ service cloud.firestore {
     // Samo ovi e-mailovi mogu vidjeti pregled, brisati upise i mijenjati kartice.
     function jeAdmin() {
       return request.auth != null
-        && request.auth.token.email in ['ADMIN_EMAIL'];
+        && request.auth.token.email in ['muamer.alihodza@gradimo.ba'];
     }
 
     match /upisi/{id} {

@@ -26,7 +26,7 @@ Mobitel pamti ime, tablice i S/P. Ako nema interneta, upis se čuva na mobitelu 
    - Authentication → Settings → Authorized domains → dodaj `muamer88.github.io`.
    - Project settings → Your apps → Web (`</>`) → registruj aplikaciju i kopiraj `firebaseConfig`.
 3. Podaci iz `firebaseConfig` idu u `firebase-config.js`.
-4. Firestore → Rules: zalijepi sadržaj `firestore.rules`, s tvojim e-mailom umjesto `ADMIN_EMAIL`, pa klikni Publish.
+4. Firestore → Rules: zalijepi sadržaj `firestore.rules` (e-mail administratora je već upisan) pa klikni Publish.
 
 ## Nova kartica
 
