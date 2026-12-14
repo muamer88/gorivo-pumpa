@@ -79,7 +79,7 @@
       <table>
         <thead><tr>
           <th>Vrijeme</th><th>Kartica</th><th>Otpremnica</th><th>Ime i prezime</th><th>Tablice</th>
-          <th>Km</th><th>Pređeno</th><th>S/P</th><th>Upozorenje</th><th></th>
+          <th>Km</th><th>Pređeno</th><th>S/P</th><th>Mobitel</th><th>Upozorenje</th><th></th>
         </tr></thead>
         <tbody id="tijelo"></tbody>
       </table>
@@ -181,7 +181,7 @@ const vrijemeUpisa = u => u.vrijeme?.toDate ? u.vrijeme.toDate() : new Date(u.vr
 async function ucitaj() {
   const od = new Date($("od").value + "T00:00:00");
   const doD = new Date($("do").value + "T23:59:59");
-  $("tijelo").innerHTML = '<tr><td colspan="10" class="prazno">Učitavam…</td></tr>';
+  $("tijelo").innerHTML = '<tr><td colspan="11" class="prazno">Učitavam…</td></tr>';
   try {
     const q = query(collection(db, "upisi"),
       where("vrijeme", ">=", Timestamp.fromDate(od)),
@@ -191,7 +191,7 @@ async function ucitaj() {
     upisi = s.docs.map(d => ({ id: d.id, ...d.data() }));
   } catch (e) {
     console.error(e);
-    $("tijelo").innerHTML = '<tr><td colspan="10" class="prazno">Greška pri učitavanju. Da li je ovaj e-mail dodan kao administrator?</td></tr>';
+    $("tijelo").innerHTML = '<tr><td colspan="11" class="prazno">Greška pri učitavanju. Da li je ovaj e-mail dodan kao administrator?</td></tr>';
     return;
   }
   izracunajUpozorenja();
@@ -202,6 +202,15 @@ function izracunajUpozorenja() {
   const zadnjiPoTablicama = {};
   const brojOtpremnica = {};
   for (const u of upisi) { const k = u.kartica + "|" + u.otpremnica; brojOtpremnica[k] = (brojOtpremnica[k] || 0) + 1; }
+  // ko je slao s kojeg mobitela
+  const normIme = x => String(x || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const imenaPoMobitelu = {}, mobiteliPoImenu = {};
+  for (const u of upisi) {
+    if (!u.mobitel) continue;
+    const i = normIme(u.ime);
+    (imenaPoMobitelu[u.mobitel] ||= new Set()).add(i);
+    (mobiteliPoImenu[i] ||= new Set()).add(u.mobitel);
+  }
   for (const u of upisi) {           // poredano po vremenu, od starijeg
     const upoz = [];
     const preth = zadnjiPoTablicama[u.tablice];
@@ -209,6 +218,8 @@ function izracunajUpozorenja() {
     if (preth != null && u.km < preth) upoz.push(`km manji od prethodnog (${preth.toLocaleString("bs")})`);
     if (u.predjeno != null && u.predjeno > 3000) upoz.push("veliki skok km");
     if (brojOtpremnica[u.kartica + "|" + u.otpremnica] > 1) upoz.push("otpremnica upisana više puta");
+    if (u.mobitel && imenaPoMobitelu[u.mobitel].size > 1) upoz.push("isti mobitel, više imena");
+    if (u.mobitel && mobiteliPoImenu[normIme(u.ime)].size > 1) upoz.push("isto ime, više mobitela");
     u.upozorenje = upoz.join(", ");
     zadnjiPoTablicama[u.tablice] = Math.max(u.km, preth ?? 0);
   }
@@ -218,7 +229,7 @@ function filtrirani() {
   const k = $("fKartica").value, sp = $("fSp").value, t = $("fTrazi").value.trim().toUpperCase();
   return upisi.filter(u =>
     (!k || u.kartica === k) && (!sp || u.sp === sp) &&
-    (!t || [u.tablice, u.ime, u.otpremnica].some(x => String(x).toUpperCase().includes(t))));
+    (!t || [u.tablice, u.ime, u.otpremnica, u.mobitel || ""].some(x => String(x).toUpperCase().includes(t))));
 }
 
 const fmt = d => d.toLocaleString("bs", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" });
@@ -233,7 +244,7 @@ function prikazi() {
     `<span>Privatno: <b>${p}</b></span><span>Vozila: <b>${vozila}</b></span>` +
     `<span>S upozorenjem: <b>${up}</b></span>`;
   const tb = $("tijelo"); tb.innerHTML = "";
-  if (!lista.length) { tb.innerHTML = '<tr><td colspan="10" class="prazno">Nema upisa za izabrani period.</td></tr>'; return; }
+  if (!lista.length) { tb.innerHTML = '<tr><td colspan="11" class="prazno">Nema upisa za izabrani period.</td></tr>'; return; }
   for (const u of lista) {
     const tr = document.createElement("tr");
     if (u.upozorenje) tr.className = "upozorenje";
@@ -245,6 +256,7 @@ function prikazi() {
     const tdSp = document.createElement("td");
     tdSp.innerHTML = `<span class="oznaka ${u.sp}">${u.sp === "S" ? "Službeno" : "Privatno"}</span>`;
     tr.appendChild(tdSp);
+    const tdM = document.createElement("td"); tdM.textContent = u.mobitel || "–"; tr.appendChild(tdM);
     const tdU = document.createElement("td"); tdU.className = "upoz"; tdU.textContent = u.upozorenje; tr.appendChild(tdU);
     const tdB = document.createElement("td");
     const b = document.createElement("button"); b.className = "obrisi"; b.textContent = "Obriši";
@@ -278,11 +290,12 @@ $("excel").onclick = () => {
       "Km": u.km,
       "Pređeno km": u.predjeno ?? "",
       "S/P": u.sp,
+      "Mobitel": u.mobitel || "",
       "Upozorenje": u.upozorenje
     };
   });
   const ws = XLSX.utils.json_to_sheet(redovi, { cellDates: true, dateNF: "dd.mm.yyyy" });
-  ws["!cols"] = [{wch:11},{wch:8},{wch:9},{wch:16},{wch:24},{wch:12},{wch:10},{wch:11},{wch:5},{wch:40}];
+  ws["!cols"] = [{wch:11},{wch:8},{wch:9},{wch:16},{wch:24},{wch:12},{wch:10},{wch:11},{wch:5},{wch:10},{wch:40}];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Upisi");
   XLSX.writeFile(wb, `upisi-goriva_${$("od").value}_${$("do").value}.xlsx`);

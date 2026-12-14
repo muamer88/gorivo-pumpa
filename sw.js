@@ -1,5 +1,5 @@
 // Čuva stranicu na mobitelu da se otvara i bez interneta.
-const KES = "gorivo-pumpa-v1";
+const KES = "gorivo-pumpa-v2";
 const OSNOVA = ["./", "./index.html", "./firebase-config.js", "./manifest.json", "./ikona.svg", "./ikona-192.png"];
 
 self.addEventListener("install", e => {

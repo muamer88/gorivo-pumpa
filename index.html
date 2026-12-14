@@ -95,6 +95,18 @@ const mem = (() => { try { return JSON.parse(localStorage.getItem(MEM)) || {}; }
 mem.zadnjiKm = mem.zadnjiKm || {};
 const sacuvajMem = () => { try { localStorage.setItem(MEM, JSON.stringify(mem)); } catch {} };
 
+// skrivena oznaka ovog mobitela (vozač je ne vidi), za otkrivanje upisa u tuđe ime
+let mobitel = "";
+try {
+  mobitel = localStorage.getItem("gorivoPumpaMobitel") || "";
+  if (!/^M-[A-Z0-9]{6}$/.test(mobitel)) {
+    const znakovi = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const nasumicno = crypto.getRandomValues(new Uint8Array(6));
+    mobitel = "M-" + Array.from(nasumicno, b => znakovi[b % znakovi.length]).join("");
+    localStorage.setItem("gorivoPumpaMobitel", mobitel);
+  }
+} catch { mobitel = ""; }
+
 const $ = id => document.getElementById(id);
 const f = { otpremnica:$("otpremnica"), ime:$("ime"), tablice:$("tablice"), km:$("km") };
 let sp = mem.sp || "";
@@ -148,6 +160,7 @@ $("forma").addEventListener("submit", async e => {
   const ref = doc(collection(db, "upisi"));
   const zapis = {
     kartica, otpremnica, ime, tablice, km, sp,
+    ...(mobitel ? { mobitel } : {}),
     vrijeme: serverTimestamp(),
     vrijemeMobitela: new Date().toISOString()
   };

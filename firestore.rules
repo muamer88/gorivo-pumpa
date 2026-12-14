@@ -11,7 +11,7 @@ service cloud.firestore {
     match /upisi/{id} {
       // Vozači smiju samo upisati novi red, ispravnog oblika.
       allow create: if
-        request.resource.data.keys().hasOnly(['kartica','otpremnica','ime','tablice','km','sp','vrijeme','vrijemeMobitela'])
+        request.resource.data.keys().hasOnly(['kartica','otpremnica','ime','tablice','km','sp','vrijeme','vrijemeMobitela','mobitel'])
         && request.resource.data.keys().hasAll(['kartica','otpremnica','ime','tablice','km','sp','vrijeme','vrijemeMobitela'])
         && request.resource.data.kartica is string
         && request.resource.data.kartica.matches('^[A-Z0-9-]{1,15}$')
@@ -26,7 +26,9 @@ service cloud.firestore {
         && request.resource.data.sp in ['S', 'P']
         && request.resource.data.vrijeme == request.time
         && request.resource.data.vrijemeMobitela is string
-        && request.resource.data.vrijemeMobitela.size() <= 40;
+        && request.resource.data.vrijemeMobitela.size() <= 40
+        && (!('mobitel' in request.resource.data)
+            || (request.resource.data.mobitel is string && request.resource.data.mobitel.size() <= 20));
 
       // Čitanje i brisanje samo administrator; izmjena upisa nije dozvoljena nikome.
       allow read, delete: if jeAdmin();
