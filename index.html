@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="bs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f5132">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="ikona.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="ikona-192.png">
+<title>Upis goriva</title>
+<style>
+  :root { --zelena:#0f5132; --svijetla:#e8f3ee; --crvena:#b42318; --siva:#667085; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#f6f7f9; color:#1d2939; }
+  header { background:var(--zelena); color:#fff; padding:16px 18px; }
+  header h1 { margin:0; font-size:20px; }
+  header .kartica { margin-top:4px; font-size:15px; opacity:.9; }
+  main { max-width:520px; margin:0 auto; padding:16px; }
+  label { display:block; font-weight:600; margin:16px 0 6px; font-size:15px; }
+  input { width:100%; font-size:19px; padding:13px 12px; border:1.5px solid #d0d5dd; border-radius:10px; background:#fff; }
+  input:focus { outline:none; border-color:var(--zelena); box-shadow:0 0 0 3px var(--svijetla); }
+  .sp { display:flex; gap:10px; }
+  .sp button { flex:1; font-size:18px; padding:14px 8px; border:1.5px solid #d0d5dd; border-radius:10px; background:#fff; color:#1d2939; font-weight:600; }
+  .sp button.aktivno { background:var(--zelena); color:#fff; border-color:var(--zelena); }
+  .posalji { width:100%; margin-top:24px; font-size:20px; font-weight:700; padding:16px; border:0; border-radius:12px; background:var(--zelena); color:#fff; }
+  .posalji:disabled { opacity:.5; }
+  .poruka { margin-top:16px; padding:14px; border-radius:10px; font-size:16px; display:none; }
+  .poruka.ok { display:block; background:var(--svijetla); color:var(--zelena); }
+  .poruka.greska { display:block; background:#fef3f2; color:var(--crvena); }
+  .napomena { color:var(--siva); font-size:13px; margin-top:6px; }
+  .status { text-align:center; color:var(--siva); font-size:13px; margin-top:18px; }
+  .bez-kartice { padding:40px 20px; text-align:center; font-size:17px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Upis goriva</h1>
+  <div class="kartica" id="karticaNaslov"></div>
+</header>
+<main id="sadrzaj">
+  <form id="forma" novalidate>
+    <label for="otpremnica">Broj otpremnice (sa računa)</label>
+    <input id="otpremnica" inputmode="numeric" autocomplete="off" required>
+
+    <label for="ime">Ime i prezime</label>
+    <input id="ime" autocomplete="name" required>
+
+    <label for="tablice">Tablice</label>
+    <input id="tablice" autocomplete="off" autocapitalize="characters" placeholder="npr. A12-B-345" required>
+
+    <label for="km">Kilometri (stanje na satu)</label>
+    <input id="km" inputmode="numeric" autocomplete="off" required>
+    <div class="napomena" id="kmNapomena"></div>
+
+    <label>Vozilo je</label>
+    <div class="sp">
+      <button type="button" data-sp="S">Službeno</button>
+      <button type="button" data-sp="P">Privatno</button>
+    </div>
+
+    <button class="posalji" id="posalji" type="submit">Pošalji</button>
+    <div class="poruka" id="poruka"></div>
+  </form>
+  <div class="status" id="status"></div>
+</main>
+
+<script type="module">
+import { firebaseConfig, FIREBASE_VERZIJA as V } from "./firebase-config.js";
+const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
+const { initializeFirestore, persistentLocalCache, collection, doc, setDoc, serverTimestamp } =
+  await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
+
+// --- kartica iz linka ---
+// ako je otvoreno s ikone na početnom ekranu (bez ?kartica=), uzima se zadnja kartica s ovog mobitela
+let zapamcena = ""; try { zapamcena = localStorage.getItem("zadnjaKartica") || ""; } catch {}
+const kartica = (new URLSearchParams(location.search).get("kartica") || zapamcena).trim().toUpperCase();
+const KARTICA_OK = /^[A-Z0-9-]{1,15}$/.test(kartica);
+if (!KARTICA_OK) {
+  document.getElementById("sadrzaj").innerHTML =
+    '<div class="bez-kartice">Ovaj link nema oznaku kartice.<br>Zatraži ispravan link od nabave.</div>';
+  throw new Error("nema kartice");
+}
+document.getElementById("karticaNaslov").textContent = "Kartica " + kartica;
+document.title = "Upis goriva – " + kartica;
+// ikona na početnom ekranu otvara istu karticu
+try { localStorage.setItem("zadnjaKartica", kartica); } catch {}
+
+// --- Firebase s radom bez interneta ---
+const app = initializeApp(firebaseConfig);
+const db = initializeFirestore(app, { localCache: persistentLocalCache() });
+
+// --- zapamćeni podaci na ovom mobitelu ---
+const MEM = "gorivoPumpa";
+const mem = (() => { try { return JSON.parse(localStorage.getItem(MEM)) || {}; } catch { return {}; } })();
+mem.zadnjiKm = mem.zadnjiKm || {};
+const sacuvajMem = () => { try { localStorage.setItem(MEM, JSON.stringify(mem)); } catch {} };
+
+const $ = id => document.getElementById(id);
+const f = { otpremnica:$("otpremnica"), ime:$("ime"), tablice:$("tablice"), km:$("km") };
+let sp = mem.sp || "";
+if (mem.ime) f.ime.value = mem.ime;
+if (mem.tablice) f.tablice.value = mem.tablice;
+
+const spDugmad = document.querySelectorAll(".sp button");
+const oznaciSp = () => spDugmad.forEach(b => b.classList.toggle("aktivno", b.dataset.sp === sp));
+spDugmad.forEach(b => b.addEventListener("click", () => { sp = b.dataset.sp; oznaciSp(); }));
+oznaciSp();
+
+// tablice se čuvaju bez razmaka i crtica (A12-B-345 = A12B345), da se isto vozilo ne vodi dvaput
+const normTablice = t => t.toUpperCase().replace(/[^A-ZČĆŽŠĐ0-9]/g, "");
+const brojKm = t => parseInt(String(t).replace(/[^\d]/g, ""), 10);
+
+function prikaziKmNapomenu() {
+  const t = normTablice(f.tablice.value);
+  const z = mem.zadnjiKm[t];
+  $("kmNapomena").textContent = z ? `Zadnji upis s ovog mobitela za ${t}: ${z.toLocaleString("bs")} km` : "";
+}
+f.tablice.addEventListener("input", prikaziKmNapomenu);
+prikaziKmNapomenu();
+
+function poruka(tekst, vrsta) {
+  const p = $("poruka"); p.textContent = tekst; p.className = "poruka " + vrsta;
+}
+
+function azurirajStatus() {
+  $("status").textContent = navigator.onLine ? "" : "Nema interneta – upis se čuva na mobitelu i šalje se sam kad se uhvati signal.";
+}
+addEventListener("online", azurirajStatus); addEventListener("offline", azurirajStatus); azurirajStatus();
+
+$("forma").addEventListener("submit", async e => {
+  e.preventDefault();
+  const otpremnica = f.otpremnica.value.trim().replace(/\s+/g, "");
+  const ime = f.ime.value.trim().replace(/\s+/g, " ");
+  const tablice = normTablice(f.tablice.value);
+  const km = brojKm(f.km.value);
+
+  if (!otpremnica) return poruka("Upiši broj otpremnice sa računa.", "greska");
+  if (ime.length < 3 || !ime.includes(" ")) return poruka("Upiši ime i prezime.", "greska");
+  if (tablice.length < 4) return poruka("Upiši tablice vozila.", "greska");
+  if (!Number.isFinite(km) || km <= 0) return poruka("Upiši kilometre kao broj.", "greska");
+  if (!sp) return poruka("Označi da li je vozilo službeno ili privatno.", "greska");
+
+  const z = mem.zadnjiKm[tablice];
+  if (z && km < z && !confirm(`Kilometri (${km.toLocaleString("bs")}) su manji od prošlog upisa (${z.toLocaleString("bs")}). Jesi li siguran?`)) return;
+  if (z && km - z > 3000 && !confirm(`Od prošlog upisa je ${ (km - z).toLocaleString("bs") } km. Jesi li siguran da su kilometri tačni?`)) return;
+
+  $("posalji").disabled = true;
+  const ref = doc(collection(db, "upisi"));
+  const zapis = {
+    kartica, otpremnica, ime, tablice, km, sp,
+    vrijeme: serverTimestamp(),
+    vrijemeMobitela: new Date().toISOString()
+  };
+  const slanje = setDoc(ref, zapis);
+  // bez interneta setDoc čeka; upis je već sačuvan na mobitelu
+  const ishod = await Promise.race([
+    slanje.then(() => "poslano", err => { console.error(err); return "greska"; }),
+    new Promise(r => setTimeout(() => r("na-cekanju"), 4000))
+  ]);
+
+  if (ishod === "greska") {
+    $("posalji").disabled = false;
+    return poruka("Upis nije prihvaćen. Provjeri podatke i pokušaj ponovo.", "greska");
+  }
+
+  Object.assign(mem, { ime, tablice, sp });
+  mem.zadnjiKm[tablice] = km;
+  sacuvajMem();
+  f.otpremnica.value = ""; f.km.value = ""; f.tablice.value = tablice;
+  prikaziKmNapomenu();
+  poruka(ishod === "poslano"
+    ? `Hvala! Upisano: otpremnica ${otpremnica}, ${tablice}, ${km.toLocaleString("bs")} km.`
+    : `Sačuvano na mobitelu (otpremnica ${otpremnica}). Poslat će se samo kad bude interneta.`, "ok");
+  $("posalji").disabled = false;
+});
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>

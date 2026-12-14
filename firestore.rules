@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Samo ovi e-mailovi mogu vidjeti pregled, brisati upise i mijenjati kartice.
+    function jeAdmin() {
+      return request.auth != null
+        && request.auth.token.email in ['ADMIN_EMAIL'];
+    }
+
+    match /upisi/{id} {
+      // Vozači smiju samo upisati novi red, ispravnog oblika.
+      allow create: if
+        request.resource.data.keys().hasOnly(['kartica','otpremnica','ime','tablice','km','sp','vrijeme','vrijemeMobitela'])
+        && request.resource.data.keys().hasAll(['kartica','otpremnica','ime','tablice','km','sp','vrijeme','vrijemeMobitela'])
+        && request.resource.data.kartica is string
+        && request.resource.data.kartica.matches('^[A-Z0-9-]{1,15}$')
+        && request.resource.data.otpremnica is string
+        && request.resource.data.otpremnica.size() >= 1 && request.resource.data.otpremnica.size() <= 40
+        && request.resource.data.ime is string
+        && request.resource.data.ime.size() >= 3 && request.resource.data.ime.size() <= 80
+        && request.resource.data.tablice is string
+        && request.resource.data.tablice.size() >= 4 && request.resource.data.tablice.size() <= 20
+        && request.resource.data.km is int
+        && request.resource.data.km > 0 && request.resource.data.km < 5000000
+        && request.resource.data.sp in ['S', 'P']
+        && request.resource.data.vrijeme == request.time
+        && request.resource.data.vrijemeMobitela is string
+        && request.resource.data.vrijemeMobitela.size() <= 40;
+
+      // Čitanje i brisanje samo administrator; izmjena upisa nije dozvoljena nikome.
+      allow read, delete: if jeAdmin();
+      allow update: if false;
+    }
+
+    match /postavke/{dokument} {
+      allow read, write: if jeAdmin();
+    }
+  }
+}

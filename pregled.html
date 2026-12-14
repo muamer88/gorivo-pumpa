@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="bs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="ikona.svg" type="image/svg+xml">
+<title>Pregled upisa goriva</title>
+<style>
+  :root { --zelena:#0f5132; --svijetla:#e8f3ee; --crvena:#b42318; --zuta:#fef0c7; --siva:#667085; --linija:#eaecf0; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#f6f7f9; color:#1d2939; font-size:14px; }
+  header { background:var(--zelena); color:#fff; padding:12px 18px; display:flex; align-items:center; gap:12px; }
+  header h1 { margin:0; font-size:18px; flex:1; }
+  header button { background:transparent; color:#fff; border:1px solid #ffffff80; border-radius:8px; padding:6px 10px; cursor:pointer; }
+  main { max-width:1200px; margin:0 auto; padding:16px; }
+  .kutija { background:#fff; border:1px solid var(--linija); border-radius:12px; padding:14px 16px; margin-bottom:14px; }
+  .kutija h2 { margin:0 0 10px; font-size:15px; }
+  .red { display:flex; flex-wrap:wrap; gap:10px; align-items:end; }
+  .red label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--siva); font-weight:600; }
+  input, select { font-size:14px; padding:8px 10px; border:1px solid #d0d5dd; border-radius:8px; background:#fff; }
+  button.glavno { background:var(--zelena); color:#fff; border:0; border-radius:8px; padding:9px 14px; font-weight:600; cursor:pointer; }
+  button.sporedno { background:#fff; color:#1d2939; border:1px solid #d0d5dd; border-radius:8px; padding:8px 12px; cursor:pointer; }
+  .sazetak { display:flex; flex-wrap:wrap; gap:18px; margin:4px 0 10px; color:var(--siva); }
+  .sazetak b { color:#1d2939; font-size:16px; }
+  .tabela-omot { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; background:#fff; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--linija); white-space:nowrap; }
+  th { font-size:12px; color:var(--siva); background:#f9fafb; position:sticky; top:0; }
+  td.broj { text-align:right; font-variant-numeric:tabular-nums; }
+  tr.upozorenje td { background:var(--zuta); }
+  .oznaka { display:inline-block; padding:1px 7px; border-radius:10px; font-size:12px; font-weight:600; }
+  .oznaka.S { background:var(--svijetla); color:var(--zelena); }
+  .oznaka.P { background:#eef4ff; color:#3538cd; }
+  .upoz { color:#93370d; font-size:12px; white-space:normal; min-width:160px; }
+  .obrisi { background:none; border:0; color:var(--crvena); cursor:pointer; font-size:12px; }
+  .prijava { max-width:360px; margin:60px auto; }
+  .prijava input { width:100%; margin-bottom:10px; font-size:16px; padding:11px; }
+  .prijava button { width:100%; font-size:16px; padding:12px; }
+  .greska { color:var(--crvena); margin-top:8px; }
+  .link { font-family:ui-monospace,Consolas,monospace; font-size:12px; background:#f2f4f7; padding:4px 8px; border-radius:6px; word-break:break-all; }
+  .kartica-red { display:flex; gap:10px; align-items:center; margin:6px 0; flex-wrap:wrap; }
+  .kartica-red b { min-width:60px; }
+  .prazno { padding:24px; text-align:center; color:var(--siva); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Pregled upisa goriva</h1>
+  <span id="korisnik"></span>
+  <button id="odjava" hidden>Odjava</button>
+</header>
+
+<div id="prijavaEkran" class="kutija prijava" hidden>
+  <h2>Prijava</h2>
+  <input id="email" type="email" placeholder="E-mail" autocomplete="username">
+  <input id="lozinka" type="password" placeholder="Lozinka" autocomplete="current-password">
+  <button class="glavno" id="prijavi">Prijavi se</button>
+  <div class="greska" id="prijavaGreska"></div>
+</div>
+
+<main id="glavniEkran" hidden>
+  <div class="kutija">
+    <div class="red">
+      <label>Od <input type="date" id="od"></label>
+      <label>Do <input type="date" id="do"></label>
+      <label>Kartica <select id="fKartica"><option value="">Sve</option></select></label>
+      <label>Vozilo <select id="fSp"><option value="">Sva</option><option value="S">Službena</option><option value="P">Privatna</option></select></label>
+      <label>Traži <input id="fTrazi" placeholder="tablice, ime, otpremnica"></label>
+      <button class="glavno" id="ucitaj">Učitaj</button>
+      <button class="sporedno" id="excel">Izvoz u Excel</button>
+    </div>
+  </div>
+
+  <div class="kutija">
+    <div class="sazetak" id="sazetak"></div>
+    <div class="tabela-omot">
+      <table>
+        <thead><tr>
+          <th>Vrijeme</th><th>Kartica</th><th>Otpremnica</th><th>Ime i prezime</th><th>Tablice</th>
+          <th>Km</th><th>Pređeno</th><th>S/P</th><th>Upozorenje</th><th></th>
+        </tr></thead>
+        <tbody id="tijelo"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="kutija">
+    <h2>Kartice i linkovi za vozače</h2>
+    <div id="kartice"></div>
+    <div class="red" style="margin-top:10px">
+      <label>Nova kartica <input id="novaKartica" placeholder="npr. LKW3"></label>
+      <button class="sporedno" id="dodajKarticu">Dodaj</button>
+    </div>
+  </div>
+</main>
+
+<script src="xlsx.full.min.js"></script>
+<script type="module">
+import { firebaseConfig, FIREBASE_VERZIJA as V } from "./firebase-config.js";
+const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
+const { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } =
+  await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
+const { getFirestore, collection, query, where, orderBy, getDocs, doc, getDoc, setDoc, deleteDoc, Timestamp } =
+  await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const $ = id => document.getElementById(id);
+
+let upisi = [];      // učitani upisi s izračunatim upozorenjima
+let kartice = [];    // spisak kartica iz postavki
+
+// ---------- prijava ----------
+onAuthStateChanged(auth, async u => {
+  $("prijavaEkran").hidden = !!u;
+  $("glavniEkran").hidden = !u;
+  $("odjava").hidden = !u;
+  $("korisnik").textContent = u ? u.email : "";
+  if (u) { await ucitajKartice(); await ucitaj(); }
+});
+$("prijavi").onclick = async () => {
+  $("prijavaGreska").textContent = "";
+  try { await signInWithEmailAndPassword(auth, $("email").value.trim(), $("lozinka").value); }
+  catch { $("prijavaGreska").textContent = "Pogrešan e-mail ili lozinka."; }
+};
+$("lozinka").addEventListener("keydown", e => { if (e.key === "Enter") $("prijavi").click(); });
+$("odjava").onclick = () => signOut(auth);
+
+// ---------- datumi ----------
+const danas = new Date();
+const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+$("do").value = iso(danas);
+$("od").value = iso(new Date(danas.getFullYear(), danas.getMonth(), danas.getDate() - 30));
+
+// ---------- kartice ----------
+const linkZa = k => new URL(`index.html?kartica=${encodeURIComponent(k)}`, location.href).href;
+
+async function ucitajKartice() {
+  try {
+    const s = await getDoc(doc(db, "postavke", "kartice"));
+    kartice = s.exists() ? (s.data().lista || []) : [];
+  } catch (e) { console.error(e); kartice = []; }
+  if (!kartice.length) { kartice = ["LKW7"]; await sacuvajKartice(); }
+  prikaziKartice();
+}
+async function sacuvajKartice() {
+  try { await setDoc(doc(db, "postavke", "kartice"), { lista: kartice }); }
+  catch (e) { console.error(e); alert("Spisak kartica nije sačuvan."); }
+}
+function prikaziKartice() {
+  const omot = $("kartice"); omot.innerHTML = "";
+  for (const k of kartice) {
+    const red = document.createElement("div"); red.className = "kartica-red";
+    const link = linkZa(k);
+    red.innerHTML = `<b></b><span class="link"></span><button class="sporedno">Kopiraj link</button>`;
+    red.querySelector("b").textContent = k;
+    red.querySelector(".link").textContent = link;
+    red.querySelector("button").onclick = async ev => {
+      try { await navigator.clipboard.writeText(link); ev.target.textContent = "Kopirano ✓"; }
+      catch { prompt("Kopiraj link:", link); }
+    };
+    omot.appendChild(red);
+  }
+  const sel = $("fKartica"), izabrana = sel.value;
+  sel.innerHTML = '<option value="">Sve</option>' + kartice.map(k => `<option>${k}</option>`).join("");
+  sel.value = izabrana;
+}
+$("dodajKarticu").onclick = async () => {
+  const k = $("novaKartica").value.trim().toUpperCase();
+  if (!/^[A-Z0-9-]{1,15}$/.test(k)) return alert("Oznaka kartice smije imati samo slova, brojeve i crticu (npr. LKW3).");
+  if (kartice.includes(k)) return alert("Ta kartica već postoji.");
+  kartice.push(k); await sacuvajKartice(); prikaziKartice(); $("novaKartica").value = "";
+};
+
+// ---------- učitavanje i upozorenja ----------
+const vrijemeUpisa = u => u.vrijeme?.toDate ? u.vrijeme.toDate() : new Date(u.vrijemeMobitela);
+
+async function ucitaj() {
+  const od = new Date($("od").value + "T00:00:00");
+  const doD = new Date($("do").value + "T23:59:59");
+  $("tijelo").innerHTML = '<tr><td colspan="10" class="prazno">Učitavam…</td></tr>';
+  try {
+    const q = query(collection(db, "upisi"),
+      where("vrijeme", ">=", Timestamp.fromDate(od)),
+      where("vrijeme", "<=", Timestamp.fromDate(doD)),
+      orderBy("vrijeme", "asc"));
+    const s = await getDocs(q);
+    upisi = s.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (e) {
+    console.error(e);
+    $("tijelo").innerHTML = '<tr><td colspan="10" class="prazno">Greška pri učitavanju. Da li je ovaj e-mail dodan kao administrator?</td></tr>';
+    return;
+  }
+  izracunajUpozorenja();
+  prikazi();
+}
+
+function izracunajUpozorenja() {
+  const zadnjiPoTablicama = {};
+  const brojOtpremnica = {};
+  for (const u of upisi) { const k = u.kartica + "|" + u.otpremnica; brojOtpremnica[k] = (brojOtpremnica[k] || 0) + 1; }
+  for (const u of upisi) {           // poredano po vremenu, od starijeg
+    const upoz = [];
+    const preth = zadnjiPoTablicama[u.tablice];
+    u.predjeno = preth != null ? u.km - preth : null;
+    if (preth != null && u.km < preth) upoz.push(`km manji od prethodnog (${preth.toLocaleString("bs")})`);
+    if (u.predjeno != null && u.predjeno > 3000) upoz.push("veliki skok km");
+    if (brojOtpremnica[u.kartica + "|" + u.otpremnica] > 1) upoz.push("otpremnica upisana više puta");
+    u.upozorenje = upoz.join(", ");
+    zadnjiPoTablicama[u.tablice] = Math.max(u.km, preth ?? 0);
+  }
+}
+
+function filtrirani() {
+  const k = $("fKartica").value, sp = $("fSp").value, t = $("fTrazi").value.trim().toUpperCase();
+  return upisi.filter(u =>
+    (!k || u.kartica === k) && (!sp || u.sp === sp) &&
+    (!t || [u.tablice, u.ime, u.otpremnica].some(x => String(x).toUpperCase().includes(t))));
+}
+
+const fmt = d => d.toLocaleString("bs", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" });
+
+function prikazi() {
+  const lista = filtrirani().slice().reverse(); // najnoviji gore
+  const s = lista.filter(u => u.sp === "S").length, p = lista.filter(u => u.sp === "P").length;
+  const up = lista.filter(u => u.upozorenje).length;
+  const vozila = new Set(lista.map(u => u.tablice)).size;
+  $("sazetak").innerHTML =
+    `<span>Upisa: <b>${lista.length}</b></span><span>Službeno: <b>${s}</b></span>` +
+    `<span>Privatno: <b>${p}</b></span><span>Vozila: <b>${vozila}</b></span>` +
+    `<span>S upozorenjem: <b>${up}</b></span>`;
+  const tb = $("tijelo"); tb.innerHTML = "";
+  if (!lista.length) { tb.innerHTML = '<tr><td colspan="10" class="prazno">Nema upisa za izabrani period.</td></tr>'; return; }
+  for (const u of lista) {
+    const tr = document.createElement("tr");
+    if (u.upozorenje) tr.className = "upozorenje";
+    const celije = [
+      fmt(vrijemeUpisa(u)), u.kartica, u.otpremnica, u.ime, u.tablice,
+      u.km.toLocaleString("bs"), u.predjeno != null ? u.predjeno.toLocaleString("bs") : "–"
+    ];
+    celije.forEach((v, i) => { const td = document.createElement("td"); td.textContent = v; if (i >= 5) td.className = "broj"; tr.appendChild(td); });
+    const tdSp = document.createElement("td");
+    tdSp.innerHTML = `<span class="oznaka ${u.sp}">${u.sp === "S" ? "Službeno" : "Privatno"}</span>`;
+    tr.appendChild(tdSp);
+    const tdU = document.createElement("td"); tdU.className = "upoz"; tdU.textContent = u.upozorenje; tr.appendChild(tdU);
+    const tdB = document.createElement("td");
+    const b = document.createElement("button"); b.className = "obrisi"; b.textContent = "Obriši";
+    b.onclick = async () => {
+      if (!confirm(`Obrisati upis: otpremnica ${u.otpremnica}, ${u.tablice}?`)) return;
+      try { await deleteDoc(doc(db, "upisi", u.id)); upisi = upisi.filter(x => x.id !== u.id); izracunajUpozorenja(); prikazi(); }
+      catch (e) { console.error(e); alert("Brisanje nije uspjelo."); }
+    };
+    tdB.appendChild(b); tr.appendChild(tdB);
+    tb.appendChild(tr);
+  }
+}
+
+$("ucitaj").onclick = ucitaj;
+["fKartica", "fSp"].forEach(id => $(id).addEventListener("change", prikazi));
+$("fTrazi").addEventListener("input", prikazi);
+
+// ---------- Excel ----------
+$("excel").onclick = () => {
+  const lista = filtrirani();
+  if (!lista.length) return alert("Nema podataka za izvoz.");
+  const redovi = lista.map(u => {
+    const v = vrijemeUpisa(u);
+    return {
+      "Datum": new Date(v.getFullYear(), v.getMonth(), v.getDate()),
+      "Vrijeme": v.toLocaleTimeString("bs", { hour:"2-digit", minute:"2-digit" }),
+      "Kartica": u.kartica,
+      "Broj otpremnice": u.otpremnica,
+      "Ime i prezime": u.ime,
+      "Tablice": u.tablice,
+      "Km": u.km,
+      "Pređeno km": u.predjeno ?? "",
+      "S/P": u.sp,
+      "Upozorenje": u.upozorenje
+    };
+  });
+  const ws = XLSX.utils.json_to_sheet(redovi, { cellDates: true, dateNF: "dd.mm.yyyy" });
+  ws["!cols"] = [{wch:11},{wch:8},{wch:9},{wch:16},{wch:24},{wch:12},{wch:10},{wch:11},{wch:5},{wch:40}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Upisi");
+  XLSX.writeFile(wb, `upisi-goriva_${$("od").value}_${$("do").value}.xlsx`);
+};
+</script>
+</body>
+</html>
